@@ -5,6 +5,17 @@ from contextlib import asynccontextmanager
 import asyncpg
 
 from app.config import get_settings
+from app.db.queries import (  # noqa: F401
+    account_ref_ts,
+    find_cycles_72h,
+    fuzzy_watchlist_lookup,
+    get_account_baseline_and_zscore,
+    get_subgraph_edges,
+    get_transactions_by_ids,
+    get_typology_aggregates,
+    hybrid_rrf_search,
+    insert_investigation_event,
+)
 
 _pool: asyncpg.Pool | None = None
 
