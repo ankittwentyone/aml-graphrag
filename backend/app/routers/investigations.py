@@ -66,6 +66,21 @@ async def _load(investigation_id: str) -> dict:
     }
 
 
+@router.get("")
+async def latest_investigation(alert_id: str) -> dict:
+    async with connection() as conn:
+        investigation_id = await conn.fetchval(
+            """
+            SELECT investigation_id FROM investigations
+            WHERE alert_id = $1::uuid
+            ORDER BY created_at DESC
+            LIMIT 1
+            """,
+            alert_id,
+        )
+    return {"investigation_id": str(investigation_id) if investigation_id else None}
+
+
 @router.post("")
 async def open_investigation(body: OpenBody) -> dict:
     async with connection() as conn:
