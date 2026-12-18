@@ -1,6 +1,6 @@
 # AML investigation workspace
 
-Local foundation for the FIU-IND STR system: a FastAPI backend, a React workspace, and PostgreSQL 17 with pgvector. Phase 1 loads the ledger, baselines, alerts, watchlist, and statute embeddings. The investigation graph and STR draft are not implemented yet.
+Local FIU-IND STR workspace: FastAPI, LangGraph, React, and PostgreSQL 17 with pgvector. The ledger, motif SQL, hybrid statute retrieval, citation checks, and analyst sign-off run against the database. Gemini drafting and live OpenSanctions matching stay off until the API keys in `backend/.env` are set.
 
 ## Machine check
 
@@ -21,7 +21,7 @@ Not installed, and not required for this layout: pnpm, Yarn, uv, Poetry, Chocola
 
 ## What setup installed
 
-- Python virtualenv at `backend/.venv` and the packages in `backend/requirements.txt` (FastAPI, Uvicorn, asyncpg, Pydantic Settings, LangGraph, google-genai, fastembed).
+- Python virtualenv at `backend/.venv` and the packages in `backend/requirements.txt` (FastAPI, Uvicorn, asyncpg, Pydantic Settings, LangGraph, google-genai, fastembed, httpx, psycopg, pytest).
 - Frontend packages from the Vite React TypeScript template, plus Tailwind CSS and Cytoscape.js.
 - Docker image `pgvector/pgvector:pg17`, container `aml-postgres`, host port 5432, database `aml`.
 - Schema in `backend/sql/01_schema.sql`, applied by the container on first boot.
@@ -85,6 +85,16 @@ cd pipelines
 
 Phase 1 was verified on the synthetic ledger (4,415 transactions, 35 labeled positives, 5 alerts, 8 daily rows, 12 watchlist names, 7 statute chunks). `GET /health/db` returned PostgreSQL 17.12, pgvector 1.0.0, role `aml_api`. A lookup on `from_account` used `tx_from_ts`. Full-text search for `RF-04` ranked the fan-out chunk first.
 
+## Investigation pipeline
+
+`POST /api/investigations` opens a case for an alert. `POST /api/investigations/{id}/run` walks baseline, enrich, gate, mask, draft, verify, and analyst review.
+
+The gate auto-closes a low score only when screening returned `OK` and the SQL walk did not time out. A missing `OPENSANCTIONS_API_KEY`, an HTTP error, or a timeout is `FAILED` and the case goes to `MANUAL_QUEUE` with no Gemini call. A verified draft is stored in `investigation_events` as `DRAFT_VERIFIED` and the investigation stays `PENDING_REVIEW` until `POST /decision`. That stored draft is what approval exports, so sign-off still works after the API process restarts. `GET /export` returns JSON or XML only after `STR_APPROVED`.
+
+Citation checks allow two retries after the first draft. A third failed draft moves the case to `MANUAL_QUEUE`.
+
+`backend/tests` mocks Gemini and OpenSanctions. `pytest` from `backend` reported 12 passed. A live `POST /run` on the cycle account `10:1001`, with `OPENSANCTIONS_API_KEY` unset, returned `MANUAL_QUEUE`, `llm_calls` 0, a 9-node graph, 3 cycle transactions, and HTTP 409 on export. Live Gemini and live OpenSanctions were not called.
+
 ## Layout
 
 ```text
@@ -92,11 +102,12 @@ backend/
   app/
     main.py              FastAPI app, CORS, lifespan pool
     config.py            Settings from backend/.env
-    db/postgres.py       asyncpg pool
+    db/                  asyncpg pool and raw SQL motifs
     routers/             /health, /api/alerts, /api/investigations,
                          /api/analytics, /api/audit
-    agent/               LangGraph package, empty until the pipeline is built
+    agent/               LangGraph investigation nodes
     services/            Screening, retrieval, masking, draft, citations
+  tests/                 Service checks and investigation paths
   sql/01_schema.sql
   requirements.txt
 frontend/
@@ -120,11 +131,16 @@ implementation_plan_1.md
 | GET | `/health/db` | Postgres version, pgvector version, and current role. |
 | GET | `/api/alerts` | Alert queue from the loader. |
 | GET | `/api/alerts/{alert_id}` | One alert. |
-| GET | `/api/investigations/{id}` | One investigation. |
-| POST | `/api/investigations/{id}/run` | Looks up the investigation and reports that the LangGraph run is not started. |
+| POST | `/api/investigations` | Open an investigation for an alert. |
+| GET | `/api/investigations/{id}` | Status, motifs, chunks, screening, and the stored draft. |
+| POST | `/api/investigations/{id}/run` | Run the investigation graph. |
+| GET | `/api/investigations/{id}/graph` | Subgraph capped at 150 nodes, plus cycle transaction ids. |
+| GET | `/api/investigations/{id}/evidence/{tx_id}` | Ledger row and the sender baseline. |
+| POST | `/api/investigations/{id}/decision` | `APPROVE_STR` or `DISMISS_FP`. |
+| GET | `/api/investigations/{id}/export` | JSON or XML after approval. Otherwise HTTP 409. |
 | GET | `/api/analytics/daily` | Rows from `daily_stats`. |
 | GET | `/api/audit/events` | Append-only investigation events. |
 
 ## Still to build
 
-Motif SQL, hybrid retrieval in the API, the LangGraph gate, Gemini drafting, citation checks, and STR export. Place `HI-Small_Trans.csv` in `data/raw/` and rerun the loader to replace the synthetic ledger. The design is in `docs/aml-architecture.md`, `high_level_design_hld.md`, and `implementation_plan_1.md`.
+The React workspace still needs the run button, citation pills, evidence drawer, and analytics tab. Place `HI-Small_Trans.csv` in `data/raw/` and rerun the loader to replace the synthetic ledger. Set `GEMINI_API_KEY` and `OPENSANCTIONS_API_KEY` before a live draft or a live sanctions match. The design is in `docs/aml-architecture.md`, `high_level_design_hld.md`, and `implementation_plan_1.md`.
