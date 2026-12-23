@@ -32,7 +32,10 @@ export default function App() {
   const [health, setHealth] = useState<HealthDb | null>(null);
   const [healthError, setHealthError] = useState<string | null>(null);
   const [alerts, setAlerts] = useState<AlertItem[]>([]);
-  const [filter, setFilter] = useState("");
+  const [filter, setFilter] = useState("OPEN");
+  const [signal, setSignal] = useState("motif");
+  const [query, setQuery] = useState("");
+  const [alertTotal, setAlertTotal] = useState(0);
   const [selected, setSelected] = useState<AlertItem | null>(null);
   const [investigation, setInvestigation] = useState<Investigation | null>(null);
   const [graph, setGraph] = useState<GraphPayload | null>(null);
@@ -49,9 +52,12 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const loadAlerts = useCallback((status: string) => {
-    fetchAlerts(status || undefined)
-      .then((page) => setAlerts(page.items))
+  const loadAlerts = useCallback((status: string, nextSignal: string, nextQuery: string) => {
+    fetchAlerts(status || undefined, nextSignal || undefined, nextQuery || undefined)
+      .then((page) => {
+        setAlerts(page.items);
+        setAlertTotal(page.count);
+      })
       .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : "Alert query failed"));
   }, []);
 
@@ -59,7 +65,7 @@ export default function App() {
     fetchHealthDb()
       .then(setHealth)
       .catch((caught: unknown) => setHealthError(caught instanceof Error ? caught.message : "API unreachable"));
-    loadAlerts("");
+    loadAlerts("OPEN", "motif", "");
   }, [loadAlerts]);
 
   useEffect(() => {
@@ -127,7 +133,7 @@ export default function App() {
       const result = await runInvestigation(opened.investigation_id);
       setStages(result.stages ?? []);
       await refreshCase(opened.investigation_id);
-      loadAlerts(filter);
+      loadAlerts(filter, signal, query);
     } catch (caught: unknown) {
       setError(caught instanceof Error ? caught.message : "Investigation failed");
     } finally {
@@ -167,7 +173,7 @@ export default function App() {
     try {
       await submitDecision(investigation.investigation_id, action, gs1, reason);
       await refreshCase(investigation.investigation_id);
-      loadAlerts(filter);
+      loadAlerts(filter, signal, query);
       if (action === "APPROVE_STR") {
         await downloadExport(investigation.investigation_id, "json");
       }
@@ -219,12 +225,23 @@ export default function App() {
         <main className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[280px_minmax(0,1fr)_340px]">
           <AlertQueue
             alerts={alerts}
+            total={alertTotal}
             selectedId={selected?.alert_id ?? null}
             filter={filter}
+            signal={signal}
+            query={query}
             running={running}
             onFilter={(status) => {
               setFilter(status);
-              loadAlerts(status);
+              loadAlerts(status, signal, query);
+            }}
+            onSignal={(nextSignal) => {
+              setSignal(nextSignal);
+              loadAlerts(filter, nextSignal, query);
+            }}
+            onQuery={(nextQuery) => {
+              setQuery(nextQuery);
+              loadAlerts(filter, signal, nextQuery);
             }}
             onSelect={(alert) => {
               setSelected(alert);

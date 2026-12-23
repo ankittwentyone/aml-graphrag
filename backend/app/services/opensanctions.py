@@ -27,10 +27,18 @@ def _cache_put(name: str, value: dict) -> None:
     _CACHE[name.casefold()] = (time.monotonic() + CACHE_SECONDS, value)
 
 
+def party_schema(party_name: str) -> str:
+    lowered = party_name.casefold()
+    if lowered.startswith(("corporation", "partnership", "sole proprietorship")):
+        return "Company"
+    return "Person"
+
+
 async def screen_party(
     conn: asyncpg.Connection,
     party_name: str,
     client: httpx.AsyncClient | None = None,
+    schema: str | None = None,
 ) -> dict[str, Any]:
     local_hits = await fuzzy_watchlist_lookup(conn, party_name)
     cached = _cache_get(party_name)
@@ -53,7 +61,7 @@ async def screen_party(
         response = await http.post(
             MATCH_URL,
             headers={"Authorization": f"ApiKey {settings.opensanctions_api_key}"},
-            json={"queries": {"q1": {"schema": "Person", "properties": {"name": [party_name]}}}},
+            json={"queries": {"q1": {"schema": schema or party_schema(party_name), "properties": {"name": [party_name]}}}},
         )
         response.raise_for_status()
         body = response.json()

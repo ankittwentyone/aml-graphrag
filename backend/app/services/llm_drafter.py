@@ -37,7 +37,7 @@ def draft_str(masked_evidence: dict, citation_errors: list[str] | None = None) -
     )
     client = genai.Client(api_key=settings.gemini_api_key)
     response = client.models.generate_content(
-        model="gemini-2.5-flash",
+        model="gemini-3.5-flash-lite",
         contents=prompt,
         config={
             "response_mime_type": "application/json",

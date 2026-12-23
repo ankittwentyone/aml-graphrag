@@ -15,6 +15,7 @@ export type AlertItem = {
   score: number | null;
   hard_signal: string | null;
   created_at: string;
+  entity_name: string | null;
 };
 
 export type GraphEdge = {
@@ -137,9 +138,13 @@ export function fetchHealthDb() {
   return getJson<HealthDb>("/health/db");
 }
 
-export function fetchAlerts(status?: string) {
-  const query = status ? `?status=${encodeURIComponent(status)}` : "";
-  return getJson<{ items: AlertItem[]; count: number }>(`/api/alerts${query}`);
+export function fetchAlerts(status?: string, signal?: string, q?: string) {
+  const params = new URLSearchParams();
+  if (status) params.set("status", status);
+  if (signal) params.set("signal", signal);
+  if (q) params.set("q", q);
+  const query = params.toString();
+  return getJson<{ items: AlertItem[]; count: number }>(`/api/alerts${query ? `?${query}` : ""}`);
 }
 
 export function fetchLatestInvestigation(alertId: string) {

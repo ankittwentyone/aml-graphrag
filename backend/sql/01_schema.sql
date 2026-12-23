@@ -66,6 +66,18 @@ CREATE TABLE watchlist_names (
 CREATE INDEX watchlist_names_trgm
   ON watchlist_names USING gin (name gin_trgm_ops);
 
+CREATE TABLE account_entities (
+  account        text PRIMARY KEY,
+  bank_id        text NOT NULL,
+  bank_name      text NOT NULL,
+  account_number text NOT NULL,
+  entity_id      text NOT NULL,
+  entity_name    text NOT NULL
+);
+
+CREATE INDEX account_entities_name_trgm
+  ON account_entities USING gin (entity_name gin_trgm_ops);
+
 CREATE TABLE alerts (
   alert_id    uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   account     text NOT NULL,
@@ -127,6 +139,7 @@ ALTER TABLE account_baselines OWNER TO aml_migrate;
 ALTER TABLE daily_stats OWNER TO aml_migrate;
 ALTER TABLE statute_chunks OWNER TO aml_migrate;
 ALTER TABLE watchlist_names OWNER TO aml_migrate;
+ALTER TABLE account_entities OWNER TO aml_migrate;
 ALTER TABLE alerts OWNER TO aml_migrate;
 ALTER TABLE investigations OWNER TO aml_migrate;
 ALTER TABLE investigation_events OWNER TO aml_migrate;
@@ -135,7 +148,7 @@ ALTER SEQUENCE watchlist_names_name_id_seq OWNER TO aml_migrate;
 ALTER SEQUENCE investigation_events_event_id_seq OWNER TO aml_migrate;
 
 GRANT SELECT ON transactions, account_baselines, daily_stats, statute_chunks,
-  watchlist_names, alerts, investigations TO aml_api;
+  watchlist_names, account_entities, alerts, investigations TO aml_api;
 GRANT SELECT, INSERT ON investigation_events, token_maps TO aml_api;
 GRANT UPDATE (status, score, hard_signal) ON alerts TO aml_api;
 GRANT INSERT, UPDATE (status) ON investigations TO aml_api;

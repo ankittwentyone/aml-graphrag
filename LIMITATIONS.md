@@ -4,13 +4,13 @@ This workspace is a local prototype. The checks below are the limits that affect
 
 ## Data
 
-The IBM HI-Small file is not in `data/raw/`. The loaded ledger is the synthetic generator: 4,415 transactions with planted cycle, structuring, fan-in, fan-out, pass-through, and clean accounts. Detection metrics from that ledger describe the generator. They are not real-world AML performance and they are not IBM HI-Small results.
+The loaded ledger is IBM HI-Small: 5,078,345 transactions and 5,177 laundering labels. HI-Small is itself a synthetic IBM simulator dataset, not a bank's production ledger. Rows after 2022-09-10 stay in the database, but baselines and alerts stop at 2022-09-10 23:59:59 UTC because later daily volume falls from hundreds of thousands of rows to a few hundred or fewer.
 
 `daily_stats.laundering_count` is an aggregate of `eval_labels`. The API role can read `daily_stats`, so the daily chart can show a label count even though `aml_api` cannot select `eval_labels` directly.
 
 ## Screening and drafting
 
-`OPENSANCTIONS_API_KEY` and `GEMINI_API_KEY` are unset in the local environment used for verification. A live investigation therefore fails closed to `MANUAL_QUEUE` and does not call Gemini. Offline tests inject a screener and a drafter. Those tests do not prove the live OpenSanctions or Gemini calls.
+A direct OpenSanctions call and a direct Gemini draft succeeded with the local keys. Investigations screen the HI-Small `account_entities.entity_name`, such as `Partnership #30367`, and fail closed if that name is missing. Those names are IBM dataset labels, not real customers. A live run on `020:80010ECB0` returned screening `OK` with 0 hits and reached `PENDING_REVIEW` after one Gemini draft.
 
 The local watchlist is 12 fictional names. It is not the official UAPA list.
 

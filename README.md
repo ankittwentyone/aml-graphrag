@@ -69,19 +69,22 @@ From `pipelines`. `HI-Small_Trans.csv` is loaded when it is in `data/raw/`. If i
 cd pipelines
 ..\backend\.venv\Scripts\python.exe 01_load_transactions.py
 ..\backend\.venv\Scripts\python.exe 02_seed_watchlists_and_pmla.py
+..\backend\.venv\Scripts\python.exe 03_load_account_entities.py
 ```
 
 `--generate-sample` forces the synthetic ledger. `--max-rows N` stops the IBM file early. Account keys are `BANK:ACCOUNT`. `Is Laundering` is stored only in `eval_labels`.
 
-The current database is the synthetic ledger: 4,415 transactions, 35 labeled positives, 8 daily rows, 12 watchlist names, and 7 statute chunks. The original load produced 5 alerts. Later investigation tests added a clean-account alert for `10:9001`.
+The current database is IBM HI-Small: 5,078,345 transactions and 5,177 laundering labels. The file continues through 2022-09-18, but volume collapses after 2022-09-10. Baselines and alerts therefore use 2022-09-10 23:59:59 UTC as the as-of time. That window produced 346,640 baselines and 2,554 alerts. `pipelines/03_load_account_entities.py` loads HI-Small party names into `account_entities` without replacing the ledger. Watchlist names remain the 12 fictional sample entries, and statute chunks remain the 7 prototype summaries.
 
 ## Investigation workspace
 
-The UI lists alerts, runs an investigation, draws the subgraph, and opens a ledger row or statute chunk from a citation. Approve and export stay disabled until the investigation is `PENDING_REVIEW`. Export stays blocked until `STR_APPROVED`.
+The UI lists alerts, runs an investigation, draws the subgraph, and opens a ledger row or statute chunk from a citation. The queue opens on `OPEN` motif alerts, ordered with multi-motif and cycle cases first, and it can filter by trigger or search an account or entity name. Approve and export stay disabled until the investigation is `PENDING_REVIEW`. Export stays blocked until `STR_APPROVED`.
 
-A live run with `OPENSANCTIONS_API_KEY` unset returns `MANUAL_QUEUE` and does not call Gemini. Set both keys before a live draft.
+`GEMINI_API_KEY` and `OPENSANCTIONS_API_KEY` are set in the local `backend/.env`. A direct OpenSanctions match for `Viktor Sokolov` returned status `OK` with 5 hits. A direct Gemini draft with `gemini-3.5-flash-lite` returned the structured STR fields and cited the supplied transaction id and amount. `gemini-2.5-flash` was rejected by the API as unavailable.
 
-`pytest` from `backend` reported 12 passed. `npm run build` completed with no TypeScript errors.
+A live investigation of HI-Small account `020:80010ECB0` screened `Partnership #30367`, escalated on a 72-hour cycle, called Gemini once, and reached `PENDING_REVIEW` with no citation errors.
+
+The existing pytest suite still expects the synthetic accounts such as `10:1001`. Those accounts are not in the HI-Small load.
 
 ## Evaluation
 
@@ -93,10 +96,9 @@ From `eval`, using the backend virtualenv:
 ..\backend\.venv\Scripts\python.exe eval_citation_audit.py
 ```
 
-These figures are from the synthetic ledger. They are not IBM HI-Small performance.
+The earlier evaluation figures were measured on the synthetic ledger and are not HI-Small results. The graph evaluation script scores every baseline account. That is 346,640 accounts on this load, so it was not rerun here.
 
-- Graph detection, chronological test split: 18 accounts, 5 positives, precision 0.250, recall 0.800, F1 0.381. Transaction positive rate 0.0079. The validation split contained no positive accounts, because the planted patterns sit at the end of the synthetic timeline.
-- Retrieval on 25 queries and 7 chunks: dense nDCG@5 0.891 and Recall@10 1.000; sparse nDCG@5 0.640 and Recall@10 0.620; hybrid nDCG@5 0.906 and Recall@10 1.000. Recall@10 is measured on a corpus smaller than 10 chunks.
+- Retrieval on 25 queries and 7 chunks, from the earlier synthetic run: dense nDCG@5 0.891 and Recall@10 1.000; sparse nDCG@5 0.640 and Recall@10 0.620; hybrid nDCG@5 0.906 and Recall@10 1.000.
 - Citation audit: fabricated citation caught 1/1, amount mismatch caught 1/1, abstention accuracy 5/5.
 
 `--use-jina` exits unless a separate 384-d Jina column exists. The stored embeddings are `BAAI/bge-small-en-v1.5`.
@@ -131,4 +133,4 @@ implementation_plan_1.md
 | GET | `/api/analytics/daily` | Rows from `daily_stats`. |
 | GET | `/api/audit/events` | Append-only investigation events. |
 
-Place `HI-Small_Trans.csv` in `data/raw/` and rerun the loader to replace the synthetic ledger. Limits are listed in `LIMITATIONS.md`.
+`HI-Small_Trans.csv` is in `data/raw/`. Rerun the loader to replace the current HI-Small tables. Limits are listed in `LIMITATIONS.md`.

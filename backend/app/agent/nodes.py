@@ -98,9 +98,24 @@ async def enrich(state: dict, config: RunnableConfig) -> dict:
 
     async def screen_job():
         async with connection() as conn:
+            entity_name = await conn.fetchval(
+                "SELECT entity_name FROM account_entities WHERE account = $1",
+                state["account"],
+            )
+            if not entity_name:
+                return {
+                    "status": "FAILED",
+                    "reason": "entity name missing",
+                    "hits": [],
+                    "local_hits": [],
+                    "screened_name": None,
+                }
             if screener is not None:
-                return await screener(conn, state["account"])
-            return await screen_party(conn, state["account"])
+                result = await screener(conn, entity_name)
+            else:
+                result = await screen_party(conn, entity_name)
+            result["screened_name"] = entity_name
+            return result
 
     motifs, cycles, subgraph, screening = await asyncio.gather(
         motifs_job(), cycles_job(), subgraph_job(), screen_job()
@@ -158,6 +173,9 @@ async def mask(state: dict, config: RunnableConfig) -> dict:
     async with connection() as conn:
         transactions = await get_transactions_by_ids(conn, tx_ids)
         secrets = [("account", state["account"])]
+        screened_name = (state.get("screening") or {}).get("screened_name")
+        if screened_name:
+            secrets.append(("party", screened_name))
         for row in transactions:
             secrets.append(("account", row["from_account"]))
             secrets.append(("account", row["to_account"]))
