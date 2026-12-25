@@ -3,8 +3,16 @@
 .env.*
 !.env.example
 !**/.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+credentials.json
+service-account*.json
+**/secrets/
 
 # Python
+.venv/
 backend/.venv/
 **/__pycache__/
 **/*.py[cod]
@@ -12,25 +20,49 @@ backend/.venv/
 **/.mypy_cache/
 **/.ruff_cache/
 *.egg-info/
+.coverage
+htmlcov/
+.tox/
 
 # Node
+node_modules/
 frontend/node_modules/
 frontend/dist/
 frontend/.vite/
+frontend/dist-ssr/
 
-# Data and model caches
-data/raw/
-data/processed/
+# Local datasets, generated ledgers, and IBM AML files.
+# Keep directory placeholders. Do not commit transaction CSVs or account dumps.
+data/raw/*
+!data/raw/.gitkeep
+data/processed/*
+!data/processed/.gitkeep
+archive/
+archive.zip
+*.zip
+
+# Embeddings, model weights, and vector indexes
 **/.fastembed_cache/
 **/models/
+**/*.onnx
+**/*.bin
+**/*.pt
+**/*.safetensors
 
-# OS and editor
+# Local database files and dumps
+*.dump
+*.sql.gz
+*.sqlite
+*.sqlite3
+*.db
+
+# Logs, exports, and machine-specific files
+*.log
+logs/
+tmp/
+temp/
+*.tmp
 .DS_Store
 Thumbs.db
 .idea/
 .vscode/
-*.log
-
-# Local database dumps
-*.dump
-*.sql.gz

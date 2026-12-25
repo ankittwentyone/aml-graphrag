@@ -2,29 +2,42 @@
 
 Local FIU-IND STR workspace: FastAPI, LangGraph, React, and PostgreSQL 17 with pgvector. Motif SQL, hybrid statute retrieval, citation checks, and analyst sign-off run against the database. Gemini drafting and live OpenSanctions matching stay off until the API keys in `backend/.env` are set.
 
-## Machine check
+Architecture notes are in `docs/aml-architecture.md`. Known limits are in `LIMITATIONS.md`.
 
-Already on this machine before setup:
+## Prerequisites
 
-| Tool | Version | Used for |
+- Git
+- Python 3.12
+- Node.js 20 or later, with npm
+- Docker Desktop, for PostgreSQL 17 and pgvector
+
+## Install
+
+From the repository root:
+
+```powershell
+docker compose up -d
+python -m venv backend/.venv
+backend/.venv/Scripts/python.exe -m pip install -r backend/requirements.txt
+cd frontend
+npm install
+cd ..
+copy backend/.env.example backend/.env
+copy frontend/.env.example frontend/.env
+```
+
+Then put the API keys in `backend/.env`. Do not commit that file.
+
+| Variable | Required | Purpose |
 | --- | --- | --- |
-| Windows | 10.0.26300 | Host |
-| Git | 2.51.0 | Source control |
-| Python | 3.12.4 (`python` on PATH). 3.13.14 is also installed and unused. | Backend |
-| pip | 26.2 | Python packages |
-| Node.js | 24.18.0 | Frontend |
-| npm | 11.16.0 | Frontend packages |
-| Docker CLI and Desktop | 27.3.1 | PostgreSQL container. The engine was stopped; Desktop was started during setup. |
-| winget | 1.30.320 | Available, not used |
-
-Not installed, and not required for this layout: pnpm, Yarn, uv, Poetry, Chocolatey, a native `psql` client.
+| `DATABASE_URL` | Yes | API connection as `aml_api`. |
+| `MIGRATE_DATABASE_URL` | Yes for pipelines | Loader and seed scripts as `aml_migrate`. |
+| `GEMINI_API_KEY` | Yes for a live STR draft | Gemini structured draft after the gate. |
+| `OPENSANCTIONS_API_KEY` | Yes for live screening | OpenSanctions `/match`. A missing key fails closed to `MANUAL_QUEUE`. |
+| `JINA_API_KEY` | No | Only `eval/eval_retrieval_rrf.py --use-jina`. |
+| `VITE_API_URL` | Yes for the UI | Frontend API base URL. Default `http://127.0.0.1:8000`. |
 
 ## What setup installed
-
-- Python virtualenv at `backend/.venv` and the packages in `backend/requirements.txt`.
-- Frontend packages, including Tailwind CSS and Cytoscape.js. `frontend/node_modules` is already installed.
-- Docker image `pgvector/pgvector:pg17`, container `aml-postgres`, host port 5432, database `aml`.
-- Schema in `backend/sql/01_schema.sql`, applied by the container on first boot.
 
 Local database passwords are development defaults. They are not production credentials.
 
@@ -63,7 +76,14 @@ If `backend/.env` or `frontend/.env` is missing, copy the matching `.env.example
 
 ## Load data
 
-From `pipelines`. `HI-Small_Trans.csv` is loaded when it is in `data/raw/`. If it is absent, the loader writes a synthetic ledger and says so.
+The IBM AML files are not in this repository. Download the HI-Small transactions and accounts files from the IBM Transactions for Anti-Money Laundering dataset, then place them here:
+
+- `data/raw/HI-Small_Trans.csv`
+- `archive/HI-Small_accounts.csv`
+
+`pipelines/03_load_account_entities.py` reads the accounts file from `archive/`. If `HI-Small_Trans.csv` is absent, the transaction loader writes a synthetic ledger and says so. Synthetic rows are not IBM HI-Small.
+
+From `pipelines`:
 
 ```powershell
 cd pipelines
@@ -80,7 +100,7 @@ The current database is IBM HI-Small: 5,078,345 transactions and 5,177 launderin
 
 The UI lists alerts, runs an investigation, draws the subgraph, and opens a ledger row or statute chunk from a citation. The queue opens on `OPEN` motif alerts, ordered with multi-motif and cycle cases first, and it can filter by trigger or search an account or entity name. Approve and export stay disabled until the investigation is `PENDING_REVIEW`. Export stays blocked until `STR_APPROVED`.
 
-`GEMINI_API_KEY` and `OPENSANCTIONS_API_KEY` are set in the local `backend/.env`. A direct OpenSanctions match for `Viktor Sokolov` returned status `OK` with 5 hits. A direct Gemini draft with `gemini-3.5-flash-lite` returned the structured STR fields and cited the supplied transaction id and amount. `gemini-2.5-flash` was rejected by the API as unavailable.
+Set `GEMINI_API_KEY` and `OPENSANCTIONS_API_KEY` in `backend/.env` before a live draft. A missing OpenSanctions key fails closed to `MANUAL_QUEUE`. The drafter currently calls `gemini-3.5-flash-lite`.
 
 A live investigation of HI-Small account `020:80010ECB0` screened `Partnership #30367`, escalated on a 72-hour cycle, called Gemini once, and reached `PENDING_REVIEW` with no citation errors.
 
@@ -121,7 +141,7 @@ implementation_plan_1.md
 | Method | Path | Behavior |
 | --- | --- | --- |
 | GET | `/health/db` | Postgres version, pgvector version, and current role. |
-| GET | `/api/alerts` | Alert queue. Optional `status` filter. |
+| GET | `/api/alerts` | Alert queue. Optional `status`, `signal`, and `q` filters. |
 | GET | `/api/investigations?alert_id=` | Latest investigation for an alert, if one exists. |
 | POST | `/api/investigations` | Open an investigation for an alert. |
 | POST | `/api/investigations/{id}/run` | Run the investigation graph. |
@@ -133,4 +153,4 @@ implementation_plan_1.md
 | GET | `/api/analytics/daily` | Rows from `daily_stats`. |
 | GET | `/api/audit/events` | Append-only investigation events. |
 
-`HI-Small_Trans.csv` is in `data/raw/`. Rerun the loader to replace the current HI-Small tables. Limits are listed in `LIMITATIONS.md`.
+Place `HI-Small_Trans.csv` in `data/raw/` and `HI-Small_accounts.csv` in `archive/`, then rerun the loaders. Limits are listed in `LIMITATIONS.md`.
